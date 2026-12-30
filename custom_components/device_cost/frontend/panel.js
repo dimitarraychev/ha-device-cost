@@ -203,12 +203,13 @@ class DeviceCostPanel extends HTMLElement {
   _series() {
     const mode = this._hass.themes?.darkMode ? "dark" : "light";
     const count = {};
-    for (const d of this._data.devices) count[d.name] = (count[d.name] || 0) + 1;
+    const key = (name) => name.trim().toLowerCase(); // "Air conditioner" and "Air Conditioner" look the same
+    for (const d of this._data.devices) count[key(d.name)] = (count[key(d.name)] || 0) + 1;
     const rows = this._byRoom
       ? this._rooms()
       : this._data.devices.map((d) => ({
           ...d,
-          label: d.area && count[d.name] > 1 ? `${d.area} ${d.name}` : d.name, // where there is no room for a second line
+          label: d.area && count[key(d.name)] > 1 ? `${d.area} ${d.name}` : d.name, // where there is no room for a second line
           detail: d.area,
         }));
     const devices = rows.map((d, i) => ({ ...d, color: COLORS[mode][i] || OTHER[mode], total: sum(d.cost) }));
@@ -243,6 +244,11 @@ class DeviceCostPanel extends HTMLElement {
       text = `${this._number(shown, options)} ${this._data.currency}`; // not a currency code
     }
     return small ? `<${text}` : text;
+  }
+
+  _energy(kwh) {
+    const small = kwh > 0 && kwh < 0.005;
+    return `${small ? "&lt;" : ""}${this._number(small ? 0.01 : kwh, { maximumFractionDigits: 2 })} kWh`;
   }
 
   _day(iso, options) {
@@ -374,7 +380,7 @@ class DeviceCostPanel extends HTMLElement {
   _table(devices, total, admin) {
     const rows = [...devices].sort((a, b) => b.total - a.total).map((d) => {
       const name = d.device_id && admin ? `<a href="/config/devices/device/${esc(d.device_id)}">${esc(d.name)}</a>` : esc(d.name);
-      const energy = d.has_energy ? `${this._number(sum(d.energy), { maximumFractionDigits: 2 })} kWh` : "–";
+      const energy = d.has_energy ? this._energy(sum(d.energy)) : "–";
       return `<tr><td><div class="who"><i class="dot" style="background:${d.color}"></i><div>${name}${d.detail ? `<div class="muted detail">${esc(d.detail)}</div>` : ""}</div></div></td><td>${energy}</td>
         <td>${total > 0 ? esc(this._percent(d.total / total)) : "–"}</td><td>${esc(this._money(d.total))}</td></tr>`;
     });
@@ -397,10 +403,11 @@ class DeviceCostPanel extends HTMLElement {
     }
 
     // Clean steps: 1, 2 or 5 times a power of ten, about four of them.
-    const raw = highest / 4;
+    const scale = Math.max(highest, 0.01); // no axis in fractions of a cent
+    const raw = scale / 4;
     const power = 10 ** Math.floor(Math.log10(raw));
     const step = [1, 2, 5, 10].find((s) => s * power >= raw) * power;
-    const steps = Math.ceil(highest / step - 1e-9);
+    const steps = Math.ceil(scale / step - 1e-9);
     const digits = step >= 1 ? 0 : Math.max(2, Math.ceil(-Math.log10(step) - 1e-9));
     const tickText = (i) => this._money(i * step, digits);
     const width = plot.clientWidth;
