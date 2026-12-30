@@ -81,6 +81,8 @@ td { text-align: right; font-variant-numeric: tabular-nums; }
 tr:last-child td { border-bottom: 0; }
 th:first-child, td:first-child { padding-left: 0; text-align: left; }
 td:first-child { overflow-wrap: anywhere; }
+.who { display: flex; align-items: center; }
+.detail { font-size: 12px; }
 td a { color: inherit; text-decoration: none; }
 td a:hover { text-decoration: underline; }
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
@@ -113,6 +115,7 @@ class DeviceCostPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._view = "month";
+    this._byRoom = false;
     this._date = null; // null: the period that contains today
     this._data = null;
     this._error = false;
@@ -178,15 +181,42 @@ class DeviceCostPanel extends HTMLElement {
     this._load();
   }
 
-  /** Devices with their color; everything past the last color is drawn as one "Other". */
+  /** One row per room, with the devices in it added up. */
+  _rooms() {
+    const rooms = new Map();
+    for (const d of this._data.devices) {
+      const name = d.area || "No room";
+      const room = rooms.get(name);
+      if (!room) {
+        rooms.set(name, { name, label: name, cost: d.cost, energy: d.energy, has_energy: d.has_energy, members: [d.name] });
+        continue;
+      }
+      room.cost = room.cost.map((v, i) => v + d.cost[i]);
+      room.energy = room.energy.map((v, i) => v + d.energy[i]);
+      room.has_energy ||= d.has_energy;
+      room.members.push(d.name);
+    }
+    return [...rooms.values()].map((room) => ({ ...room, detail: room.members.join(", ") }));
+  }
+
+  /** What is compared: devices or rooms. Everything past the last color is drawn as one "Other". */
   _series() {
     const mode = this._hass.themes?.darkMode ? "dark" : "light";
-    const devices = this._data.devices.map((d, i) => ({ ...d, color: COLORS[mode][i] || OTHER[mode], total: sum(d.cost) }));
+    const count = {};
+    for (const d of this._data.devices) count[d.name] = (count[d.name] || 0) + 1;
+    const rows = this._byRoom
+      ? this._rooms()
+      : this._data.devices.map((d) => ({
+          ...d,
+          label: d.area && count[d.name] > 1 ? `${d.area} ${d.name}` : d.name, // where there is no room for a second line
+          detail: d.area,
+        }));
+    const devices = rows.map((d, i) => ({ ...d, color: COLORS[mode][i] || OTHER[mode], total: sum(d.cost) }));
     const drawn = devices.slice(0, COLORS[mode].length);
     const rest = devices.slice(COLORS[mode].length);
     if (rest.length) {
       const cost = rest[0].cost.map((_, i) => sum(rest.map((d) => d.cost[i])));
-      drawn.push({ name: `Other (${rest.length})`, color: OTHER[mode], cost, total: sum(cost) });
+      drawn.push({ name: "Other", label: `Other (${rest.length})`, color: OTHER[mode], cost, total: sum(cost) });
     }
     return { devices, drawn };
   }
@@ -287,6 +317,10 @@ class DeviceCostPanel extends HTMLElement {
         <div class="views" role="group" aria-label="Period">
           ${VIEWS.map(([key, label]) => `<button id="view-${key}" data-view="${key}" aria-pressed="${key === this._view}">${label}</button>`).join("")}
         </div>
+        ${all.some((d) => d.area) || this._byRoom ? `<div class="views" role="group" aria-label="Compare">
+          <button id="by-device" data-rooms="" aria-pressed="${!this._byRoom}">Devices</button>
+          <button id="by-room" data-rooms="1" aria-pressed="${this._byRoom}">Rooms</button>
+        </div>` : ""}
         <div class="pager">
           ${iconButton("earlier", "prev", "Earlier", this._data.earlier ? "" : "disabled")}
           <span aria-live="polite">${esc(this._periodName())}</span>
@@ -295,11 +329,11 @@ class DeviceCostPanel extends HTMLElement {
       </div>
       <section class="card">
         <div class="head"><h2>${columns[this._data.view]}</h2><b>${esc(this._money(total))}</b></div>
-        ${drawn.length > 1 ? `<ul class="legend">${drawn.map((d) => `<li><i class="dot" style="background:${d.color}"></i>${esc(d.name)}</li>`).join("")}</ul>` : ""}
+        ${drawn.length > 1 ? `<ul class="legend">${drawn.map((d) => `<li><i class="dot" style="background:${d.color}"></i>${esc(d.label)}</li>`).join("")}</ul>` : ""}
         <div class="plot" id="plot"></div>
       </section>
       <section class="card">
-        <div class="head"><h2>Cost by device</h2></div>
+        <div class="head"><h2>${this._byRoom ? "Cost by room" : "Cost by device"}</h2></div>
         <div class="${total > 0 && drawn.length > 1 ? "share" : ""}">
           ${total > 0 && drawn.length > 1 ? this._donut(drawn, total) : ""}
           ${this._table(all, total, admin)}
@@ -321,9 +355,9 @@ class DeviceCostPanel extends HTMLElement {
       const gap = (r) => (parts.length > 1 ? Math.min(1 / r, sweep / 4) : 0);
       const large = to - from > Math.PI ? 1 : 0;
       const path = `M${point(outer, from + gap(outer))}A${outer},${outer} 0 ${large} 1 ${point(outer, to - gap(outer))}L${point(inner, to - gap(inner))}A${inner},${inner} 0 ${large} 0 ${point(inner, from + gap(inner))}Z`;
-      return `<path class="slice" d="${path}" fill="${d.color}" data-name="${esc(d.name)}" data-cost="${esc(this._money(d.total))}" data-share="${esc(this._percent(d.total / total))}"/>`;
+      return `<path class="slice" d="${path}" fill="${d.color}" data-name="${esc(d.label)}" data-cost="${esc(this._money(d.total))}" data-share="${esc(this._percent(d.total / total))}"/>`;
     });
-    const label = parts.map((d) => `${d.name} ${this._percent(d.total / total)}`).join(", ");
+    const label = parts.map((d) => `${d.label} ${this._percent(d.total / total)}`).join(", ");
     return `<div class="donut"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${esc(`Share of the cost: ${label}`)}">${slices.join("")}</svg>
       <div class="center" id="center">${this._center("Total", this._money(total))}</div></div>`;
   }
@@ -341,10 +375,10 @@ class DeviceCostPanel extends HTMLElement {
     const rows = [...devices].sort((a, b) => b.total - a.total).map((d) => {
       const name = d.device_id && admin ? `<a href="/config/devices/device/${esc(d.device_id)}">${esc(d.name)}</a>` : esc(d.name);
       const energy = d.has_energy ? `${this._number(sum(d.energy), { maximumFractionDigits: 2 })} kWh` : "–";
-      return `<tr><td><i class="dot" style="background:${d.color}"></i>${name}</td><td>${energy}</td>
+      return `<tr><td><div class="who"><i class="dot" style="background:${d.color}"></i><div>${name}${d.detail ? `<div class="muted detail">${esc(d.detail)}</div>` : ""}</div></div></td><td>${energy}</td>
         <td>${total > 0 ? esc(this._percent(d.total / total)) : "–"}</td><td>${esc(this._money(d.total))}</td></tr>`;
     });
-    return `<table><thead><tr><th scope="col">Device</th><th scope="col">Energy</th><th scope="col">Share</th><th scope="col">Cost</th></tr></thead>
+    return `<table><thead><tr><th scope="col">${this._byRoom ? "Room" : "Device"}</th><th scope="col">Energy</th><th scope="col">Share</th><th scope="col">Cost</th></tr></thead>
       <tbody>${rows.join("")}</tbody></table>`;
   }
 
@@ -441,7 +475,7 @@ class DeviceCostPanel extends HTMLElement {
     const tip = document.createElement("div");
     tip.className = "tip";
     tip.innerHTML = `<div class="muted">${esc(this._bucketName(i, true))}</div>
-      ${rows.map((d) => `<div><i class="dot" style="background:${d.color}"></i><span class="name">${esc(d.name)}</span><span>${esc(this._money(d.cost[i]))}</span></div>`).join("")}
+      ${rows.map((d) => `<div><i class="dot" style="background:${d.color}"></i><span class="name">${esc(d.label)}</span><span>${esc(this._money(d.cost[i]))}</span></div>`).join("")}
       ${rows.length > 1 ? `<div><b>Total</b><span><b>${esc(this._money(total))}</b></span></div>` : ""}`;
     plot.append(tip);
     const beside = x + 16 + tip.offsetWidth <= width ? x + 16 : x - 16 - tip.offsetWidth;
@@ -468,6 +502,11 @@ class DeviceCostPanel extends HTMLElement {
         if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
         ev.preventDefault();
         this._navigate(link.getAttribute("href"));
+      }));
+    this.shadowRoot.querySelectorAll("[data-rooms]").forEach((button) =>
+      button.addEventListener("click", () => {
+        this._byRoom = Boolean(button.dataset.rooms);
+        this._render();
       }));
     const center = this.shadowRoot.getElementById("center");
     const whole = center?.innerHTML;

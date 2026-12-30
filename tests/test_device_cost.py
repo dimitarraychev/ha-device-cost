@@ -8,7 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE, EVENT_HOMEASSISTANT_STOP
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -838,6 +838,31 @@ async def test_dashboard_follows_the_option(hass, hass_client):
     hass.config_entries.async_update_entry(entry, options={**entry.options, "dashboard": False})
     await hass.async_block_till_done()
     assert "device-cost" not in hass.data["frontend_panels"]
+
+
+async def test_same_name_in_different_rooms(hass):
+    entry = MockConfigEntry(domain=DOMAIN, options={"price_entity": PRICE, "currency": "EUR"})
+    await setup(hass, entry)
+    ids = {}
+    for room in ("Bedroom", "Kitchen", "Hall"):
+        ids[room] = add_device_entities(hass, f"{room} plug", [("Energy", "energy")])
+        registry = dr.async_get(hass)
+        registry.async_update_device(
+            ids[room], name_by_user="Radiator", area_id=ar.async_get(hass).async_create(room).id
+        )
+        form, _ = (await add_device(hass, entry, {"device_id": ids[room]}, {"advanced": {}}))[1:]
+        assert default(form, "name") == f"{room} Radiator"
+        await hass.async_block_till_done()
+
+    def shown():
+        return [(d["area"], d["name"]) for d in costs(hass, entry, "month", None)["devices"]]
+
+    assert shown() == [("Bedroom", "Radiator"), ("Kitchen", "Radiator"), ("Hall", "Radiator")]
+    # Devices added before the name had a room in it, and a device that moves
+    hass.config_entries.async_update_subentry(entry, list(entry.subentries.values())[0], title="Radiator")
+    await hass.async_block_till_done()
+    dr.async_get(hass).async_update_device(ids["Bedroom"], area_id=ar.async_get(hass).async_create("Office").id)
+    assert shown()[0] == ("Office", "Radiator")
 
 
 async def test_old_history_is_dropped(hass, hass_storage):

@@ -7,7 +7,7 @@ from math import isfinite
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
@@ -67,6 +67,15 @@ def period_start(period: str, day: date) -> date:
 
 def local_midnight(day: date) -> datetime:
     return dt_util.start_of_local_day(day)
+
+
+def area_name(hass: HomeAssistant, device_id: str | None, entity_id: str | None = None) -> str | None:
+    """The room of an entity, or else of its device, as it is set right now."""
+    entity = er.async_get(hass).async_get(entity_id) if entity_id else None
+    device = dr.async_get(hass).async_get(device_id) if device_id else None
+    area_id = (entity and entity.area_id) or (device and device.area_id)
+    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
+    return area.name if area else None
 
 
 def remove_stale_entities(

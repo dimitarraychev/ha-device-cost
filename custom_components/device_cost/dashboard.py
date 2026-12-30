@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_CURRENCY, DOMAIN, HOURLY_DAYS
 from .tracker import DeviceCostConfigEntry, DeviceCostTracker
-from .util import period_start
+from .util import area_name, period_start
 
 PANEL_URL = "device-cost"
 _JS_URL = "/device_cost_static/panel.js"
@@ -109,11 +109,19 @@ def costs(hass: HomeAssistant, entry: DeviceCostConfigEntry, view: str, day: dat
             values = [sum(tracker.day_total(d, kind) for d in days) for days in buckets]
         return [round(v, 5) for v in values]
 
+    def names(tracker: DeviceCostTracker) -> dict[str, str | None]:
+        """Device name and room apart, also when the name starts with the room."""
+        device_id = tracker.device_entry.id if tracker.device_entry else None
+        area = area_name(hass, device_id, tracker.main_entity)
+        name = tracker.title
+        if area and name.lower().startswith(f"{area.lower()} "):
+            name = name[len(area) + 1 :]
+        return {"name": name, "area": area, "device_id": device_id}
+
     devices = [
         {
             "id": tracker.subentry_id,
-            "name": tracker.title,
-            "device_id": tracker.device_entry.id if tracker.device_entry else None,
+            **names(tracker),
             "cost": series(tracker, "cost"),
             "energy": series(tracker, "energy"),
             "has_energy": bool(tracker.energy_entity or tracker.power_entity),

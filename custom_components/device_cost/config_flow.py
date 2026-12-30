@@ -58,7 +58,7 @@ from .const import (
     SUBENTRY_TYPE,
 )
 from .scan import SOURCE_ORDER, ScanResult, Source, async_scan_device
-from .util import read_number
+from .util import area_name, read_number
 
 def _price_entity_selector() -> selector.EntitySelector:
     return selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"]))
@@ -212,7 +212,7 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
             return self._async_finish({})
 
         reconfigure = self.source == SOURCE_RECONFIGURE
-        name = self._get_reconfigure_subentry().title if reconfigure else self._device_name()
+        name = self._get_reconfigure_subentry().title if reconfigure else self._suggest_name()
         source = self._current_source() or self._scan.sources[0].entity_id
         current = self._current.get(CONF_SENSORS, COST_SENSORS)
         has_power = self._scan.best(CONF_POWER_ENTITY) is not None
@@ -298,6 +298,11 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
     def _device_name(self) -> str:
         device = dr.async_get(self.hass).async_get(self._device_id)
         return (device and (device.name_by_user or device.name)) or "Device"
+
+    def _suggest_name(self) -> str:
+        """The device's name with its room, because several rooms can have a "Radiator"."""
+        name, area = self._device_name(), area_name(self.hass, self._device_id)
+        return name if not area or area.lower() in name.lower() else f"{area} {name}"
 
     def _entity_name(self, entity_id: str) -> str:
         reg_entry = er.async_get(self.hass).async_get(entity_id)

@@ -38,7 +38,7 @@ The cog next to a device changes any of this later. What was counted so far is k
 Only entities that belong to a device can be used.
 
 ## Dashboard
-**Device Cost** in the sidebar shows today and this month, a chart by hour, day or month, and what each device costs and uses. Click a column to look closer (on a phone, tap twice).
+**Device Cost** in the sidebar shows today and this month, a chart by hour, day or month, and what each device costs and uses. Switch between **Devices** and **Rooms** to compare whole rooms; rooms are the areas set in Home Assistant. Click a column to look closer (on a phone, tap twice).
 
 It keeps its own history, so it works with every sensor turned off and does not depend on the recorder: by the hour for 31 days, by the day for 3 years. Hide it with the cog of the service.
 
