@@ -1,0 +1,154 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Device Cost Tracker",
+        "description": "Set the shared electricity price. You can give single devices their own price. Afterwards use **Add device** on the integration page for each device you want the cost of.",
+        "data": {
+          "price_entity": "Electricity price sensor",
+          "fixed_price": "Fixed price per kWh",
+          "currency": "Currency",
+          "total_sensors": "Sensors for all devices together",
+          "dashboard": "Show the dashboard in the sidebar"
+        },
+        "data_description": {
+          "price_entity": "Price per kWh. Units such as EUR/kWh and EUR/MWh are understood; without a unit, per kWh is assumed.",
+          "fixed_price": "Used when there is no price sensor, or until the sensor has its first reading.",
+          "currency": "Unit of the cost sensors, for example EUR.",
+          "total_sensors": "The cost of every device added here, added up.",
+          "dashboard": "A page with the cost of all devices by day, week, month and year."
+        }
+      }
+    },
+    "error": {
+      "no_price": "Choose a price sensor, enter a fixed price, or both."
+    },
+    "abort": {
+      "single_instance_allowed": "Device Cost Tracker is already set up. Add devices from its integration page."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "description": "The price is used for every device without its own price. A new price applies from now on; costs already counted do not change.",
+        "data": {
+          "price_entity": "Electricity price sensor",
+          "fixed_price": "Fixed price per kWh",
+          "currency": "Currency",
+          "total_sensors": "Sensors for all devices together",
+          "dashboard": "Show the dashboard in the sidebar"
+        },
+        "data_description": {
+          "price_entity": "Price per kWh. Units such as EUR/kWh and EUR/MWh are understood; without a unit, per kWh is assumed.",
+          "fixed_price": "Used when there is no price sensor, or until the sensor has its first reading.",
+          "currency": "Unit of the cost sensors, for example EUR.",
+          "total_sensors": "The cost of every device added here, added up.",
+          "dashboard": "A page with the cost of all devices by day, week, month and year."
+        }
+      }
+    },
+    "error": {
+      "no_price": "Choose a price sensor, enter a fixed price, or both."
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "entry_type": "Device",
+      "initiate_flow": {
+        "user": "Add device",
+        "reconfigure": "Reconfigure device"
+      },
+      "step": {
+        "user": {
+          "title": "Add a device",
+          "description": "Pick a device. Its entities are scanned to find out whether its cost can be calculated.",
+          "data": {
+            "device_id": "Device"
+          }
+        },
+        "settings": {
+          "title": "Cost of the device",
+          "description": "The cost of **{device}** can be calculated. The best source is already selected.",
+          "data": {
+            "name": "Name",
+            "source": "Calculate the cost from",
+            "use_off": "Count power as 0 W while {off_entity} is off",
+            "cost_sensors": "Cost sensors",
+            "price_mode": "Electricity price"
+          },
+          "data_description": {
+            "name": "Shown on the dashboard and the integration page.",
+            "source": "An energy total in kWh is best. Power in W works too, but does not count while Home Assistant is down. A cost total is used as it is, without your price.",
+            "use_off": "For devices that keep reporting power when they are off. Turn this off to include standby use. An energy total is never changed by this.",
+            "cost_sensors": "The dashboard and the totals of all devices include this device either way."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Advanced",
+              "description": "The defaults suit most devices.",
+              "data": {
+                "calculation_sensors": "Calculation sensors",
+                "method": "Calculation method",
+                "update_interval": "Update interval (minutes)"
+              },
+              "data_description": {
+                "calculation_sensors": "The steps in between. Only tick these if you want to see them; the cost works without them.",
+                "method": "How energy is calculated between two power readings. Only used when calculating from power.",
+                "update_interval": "How often energy and cost sensors refresh. Power and cost rate update immediately."
+              }
+            }
+          }
+        },
+        "price": {
+          "title": "Price for this device",
+          "description": "Used only for this device. The currency is the one from the shared settings.",
+          "data": {
+            "price_entity": "Electricity price sensor",
+            "fixed_price": "Fixed price per kWh"
+          }
+        }
+      },
+      "error": {
+        "not_possible": "The cost of {device} cannot be calculated. It has no energy total (kWh), power (W) or cost total sensor of its own.",
+        "disabled": "{device} has a suitable sensor, but it is disabled: {entities}. Enable it on the device page, wait until it has a value, and try again.",
+        "already_tracked": "{device} is already being tracked."
+      },
+      "abort": {
+        "reconfigure_successful": "Device updated."
+      }
+    }
+  },
+  "selector": {
+    "cost_sensors": {
+      "options": {
+        "cost_day": "Cost today",
+        "cost_month": "Cost monthly"
+      }
+    },
+    "calculation_sensors": {
+      "options": {
+        "power_effective": "Power effective (0 W while off)",
+        "cost_rate": "Cost rate (per hour)",
+        "energy_day": "Energy today",
+        "energy_month": "Energy monthly",
+        "energy_total": "Energy total",
+        "cost_total": "Cost total"
+      }
+    },
+    "price_mode": {
+      "options": {
+        "shared": "Shared price",
+        "entity": "Own price sensor",
+        "fixed": "Own fixed price"
+      }
+    },
+    "method": {
+      "options": {
+        "left": "Left Riemann sum",
+        "trapezoidal": "Trapezoidal rule",
+        "right": "Right Riemann sum"
+      }
+    }
+  }
+}
